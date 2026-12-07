@@ -677,12 +677,23 @@ section:nth-of-type(7)::before{top:-100px;background:radial-gradient(circle 330p
       daten._template = 'table';
       daten._captcha = 'false';
       daten._cc = 'dennis.ortmueller@jaeger-shot.de,info@jaeger-shot.de';
-      return fetch('https://formsubmit.co/ajax/bcc31d1a3a85d95e2235cf0a8f96b59a', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify(daten)
-      }).then(function(r){ return r.json(); }).then(function(j){
-        if(!j.success || j.success === 'false') throw new Error(j.message || 'Senden fehlgeschlagen');
+      /* Versand zuerst über Web3Forms; ist der Dienst gestört, automatisch über FormSubmit */
+      function post(url, body){
+        var zeit = new Promise(function(_, nein){ setTimeout(function(){ nein(new Error('Zeitüberschreitung')); }, 15000); });
+        return Promise.race([fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify(body)
+        }).then(function(r){ return r.json(); }), zeit]);
+      }
+      var w3f = { access_key: '291f699e-d5ab-48d3-a6bb-6d57d327f22a', subject: daten._subject, from_name: 'Website Jäger Shot Productions', botcheck: '' };
+      Object.keys(daten).forEach(function(k){ if(k.charAt(0) !== '_') w3f[k] = daten[k]; });
+      return post('https://api.web3forms.com/submit', w3f).then(function(j){
+        if(!j || j.success !== true) throw new Error((j && j.message) || 'Web3Forms fehlgeschlagen');
+      }).catch(function(){
+        return post('https://formsubmit.co/ajax/bcc31d1a3a85d95e2235cf0a8f96b59a', daten).then(function(j){
+          if(!j.success || j.success === 'false') throw new Error(j.message || 'Senden fehlgeschlagen');
+        });
       });
     };
     document.getElementById('mForm').addEventListener('submit', function(e){

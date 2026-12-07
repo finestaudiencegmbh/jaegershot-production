@@ -310,7 +310,11 @@ input[type=text],input[type=email],input[type=tel],select{min-height:50px;paddin
 .seg button[aria-checked=true]{background:var(--bg);color:var(--ink)}
 .when{font-size:14px;font-weight:700}
 .msg{font-size:15px;min-height:1.5em;margin:0}
-.msg.err{color:#ff8a80}
+.msg.err{color:var(--rot-dunkel);font-weight:600}
+.msg .mailfb{display:block;margin:12px 0 8px;padding:14px 18px;border-radius:12px;background:var(--rot);color:#FFFFFF;text-align:center;font-weight:800;text-decoration:none}
+.msg .mailfb:hover{background:#D63A33}
+.msg .mailfb-hint{display:block;font-weight:400;color:inherit;opacity:.85}
+.msg .mailfb-hint a{color:inherit;text-decoration:underline}
 .foot{padding-block:22px 40px;color:var(--soft);font-size:14px}
 .foot p{margin:0 0 6px}
 .foot a,.consent a{color:inherit;text-decoration:underline}
@@ -454,6 +458,8 @@ input[type=text],input[type=email],input[type=tel],select{min-height:50px;paddin
 // Versand wie beim Kontaktformular der Website (FormSubmit-Alias, Adresse nicht im Quelltext).
 const ENDPOINT = "https://formsubmit.co/ajax/bcc31d1a3a85d95e2235cf0a8f96b59a";
 const LEAD_CC = "dennis.ortmueller@jaeger-shot.de,info@jaeger-shot.de";
+const W3F_ENDPOINT = "https://api.web3forms.com/submit";
+const W3F_KEY = "291f699e-d5ab-48d3-a6bb-6d57d327f22a";
 const REF = 2856;    // interner Richtwert (1 Drehtag mit Schnitt, brutto): nur zum Sortieren, wird nie angezeigt
 const today = new Date(); today.setHours(0,0,0,0);
 const eur = n => Math.round(n).toLocaleString("de-DE") + " €";
@@ -792,27 +798,44 @@ $("lead").addEventListener("submit", async e => {
   if($("botcheck").value) return;
   const btn = $("sendBtn"), alt = btn.textContent; btn.disabled = true; btn.textContent = "Wird gesendet…";
   if(!ENDPOINT){ msg.textContent = `Prototyp: ${art === "call" ? "Der Rückrufwunsch" : "Die Anfrage"} wird noch nicht verschickt. Auf jaeger-shot.de geht ${art === "call" ? "er" : "sie"} direkt an das Vertriebsteam.`; return; }
+  const ZIEL = {nachwuchs:"Neue Mitglieder gewinnen", image:"Verein und Ort zeigen", jubi:"Jubiläum", tradition:"Brauchtum bewahren", kinder:"Kinder drehen mit", inklusion:"Barrierefrei", spenden:"Spenden sammeln"};
+  const flat = {
+    _subject: (art === "call" ? "Rückrufwunsch Förder-Check: " : "Anfrage Förder-Check: ") + (data.verein || data.name),
+    _template: "table", _captcha: "false", _cc: LEAD_CC,
+    "Art": art === "call" ? "Rückruf (" + zeit + ")" : "E-Mail",
+    "Verein": data.verein, "Ansprechpartner": data.name, "E-Mail": data.mail, "Telefon": data.tel,
+    "Anschrift": [data.anschrift.strasse, [data.anschrift.plz, data.anschrift.ort].filter(Boolean).join(" ")].filter(Boolean).join(", "),
+    "Bundesland": st.land, "Kreis": st.kreis, "Gemeinde": st.ort === "andere" ? "" : st.ort, "Ort (frei)": st.ortFrei,
+    "Vereinsart": st.typ, "Ziele": st.ziel.map(z => ZIEL[z] || z).join(", "), "Gemeinnützig": st.gem,
+    "Passende Töpfe": pots().map(p => p.name + (p.pct ? " (" + p.pct + " %" + (p.cap ? ", max. " + eur(p.cap) : "") + ")" : p.fix ? " (" + eur(p.fix) + ")" : p.upto ? " (bis " + eur(p.upto) + ")" : "")).join("; "),
+    "Anmerkung": data.anmerkung, "Einwilligung": "ja"
+  };
   try{
-    const ZIEL = {nachwuchs:"Neue Mitglieder gewinnen", image:"Verein und Ort zeigen", jubi:"Jubiläum", tradition:"Brauchtum bewahren", kinder:"Kinder drehen mit", inklusion:"Barrierefrei", spenden:"Spenden sammeln"};
-    const flat = {
-      _subject: (art === "call" ? "Rückrufwunsch Förder-Check: " : "Anfrage Förder-Check: ") + (data.verein || data.name),
-      _template: "table", _captcha: "false", _cc: LEAD_CC,
-      "Art": art === "call" ? "Rückruf (" + zeit + ")" : "E-Mail",
-      "Verein": data.verein, "Ansprechpartner": data.name, "E-Mail": data.mail, "Telefon": data.tel,
-      "Anschrift": [data.anschrift.strasse, [data.anschrift.plz, data.anschrift.ort].filter(Boolean).join(" ")].filter(Boolean).join(", "),
-      "Bundesland": st.land, "Kreis": st.kreis, "Gemeinde": st.ort === "andere" ? "" : st.ort, "Ort (frei)": st.ortFrei,
-      "Vereinsart": st.typ, "Ziele": st.ziel.map(z => ZIEL[z] || z).join(", "), "Gemeinnützig": st.gem,
-      "Passende Töpfe": pots().map(p => p.name + (p.pct ? " (" + p.pct + " %" + (p.cap ? ", max. " + eur(p.cap) : "") + ")" : p.fix ? " (" + eur(p.fix) + ")" : p.upto ? " (bis " + eur(p.upto) + ")" : "")).join("; "),
-      "Anmerkung": data.anmerkung, "Einwilligung": "ja"
-    };
-    const r = await fetch(ENDPOINT, {method:"POST", headers:{"Content-Type":"application/json", "Accept":"application/json"}, body:JSON.stringify(flat)});
-    const j = await r.json().catch(() => ({}));
-    if(!r.ok || !j.success || j.success === "false") throw new Error(j.message || r.status);
+    const post = (url, body) => Promise.race([
+      fetch(url, {method:"POST", headers:{"Content-Type":"application/json", "Accept":"application/json"}, body:JSON.stringify(body)}).then(r => r.json()),
+      new Promise((_, nein) => setTimeout(() => nein(new Error("Zeitüberschreitung")), 15000))]);
+    // zuerst Web3Forms, bei Störung FormSubmit, sonst greift unten die E-Mail-Ausweichlösung
+    const w3f = {access_key: W3F_KEY, subject: flat._subject, from_name: "Förder-Check Jäger Shot", botcheck: ""};
+    if(flat["E-Mail"]) w3f.replyto = flat["E-Mail"];
+    Object.entries(flat).forEach(([k, val]) => { if(k[0] !== "_" && val) w3f[k] = val; });
+    let ok = false;
+    try{ const j = await post(W3F_ENDPOINT, w3f); ok = !!j && j.success === true; }catch(_){}
+    if(!ok){
+      const j = await post(ENDPOINT, flat);
+      if(!j.success || j.success === "false") throw new Error(j.message || "Senden fehlgeschlagen");
+    }
     window.location.href = "/termin-danke/";
     return;
     msg.textContent = art === "call" ? `Danke! Wir rufen euch ${zeit} an, spätestens in zwei Werktagen.` : "Danke! Wir melden uns innerhalb von zwei Werktagen.";
     e.target.reset();
-  }catch(err){ btn.disabled = false; btn.textContent = alt; msg.className = "msg err"; msg.textContent = "Das hat leider nicht geklappt. Schreibt uns direkt an info@jaeger-shot.de oder ruft an: +49 173 5166 848."; }
+  }catch(err){
+    // Ausweichlösung, falls der Versanddienst nicht erreichbar ist: Anfrage fertig ausgefüllt im E-Mail-Programm öffnen
+    btn.disabled = false; btn.textContent = alt;
+    const text = Object.entries(flat).filter(([k,val]) => k[0] !== "_" && val).map(([k,val]) => k + ": " + val).join("\n");
+    const href = "mailto:info@jaeger-shot.de?cc=" + encodeURIComponent("dennis.ortmueller@jaeger-shot.de") + "&subject=" + encodeURIComponent(flat._subject) + "&body=" + encodeURIComponent(text);
+    msg.className = "msg err";
+    msg.innerHTML = 'Unser Formular-Versand ist gerade gestört. Eure Angaben gehen trotzdem nicht verloren: <a class="mailfb" href="' + href + '">Anfrage per E-Mail senden</a><span class="mailfb-hint">Öffnet euer E-Mail-Programm mit allen Angaben, ihr müsst nur noch auf Senden drücken. Oder ruft uns an: <a href="tel:+491735166848">+49 173 5166 848</a>.</span>';
+  }
 });
 
 render();
