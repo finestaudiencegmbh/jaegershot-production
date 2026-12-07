@@ -677,7 +677,7 @@ section:nth-of-type(7)::before{top:-100px;background:radial-gradient(circle 330p
           body: JSON.stringify(body)
         }).then(function(r){ return r.json(); }), zeit]);
       }
-      var w3f = { access_key: 'WEB3FORMS_ACCESS_KEY', subject: daten._subject, from_name: 'Website Jäger Shot Productions', botcheck: '' };
+      var w3f = { access_key: '291f699e-d5ab-48d3-a6bb-6d57d327f22a', subject: daten._subject, from_name: 'Website Jäger Shot Productions', botcheck: '' };
       Object.keys(daten).forEach(function(k){ if(k.charAt(0) !== '_') w3f[k] = daten[k]; });
       return post('https://api.web3forms.com/submit', w3f).then(function(j){
         if(!j || j.success !== true) throw new Error((j && j.message) || 'Web3Forms fehlgeschlagen');
