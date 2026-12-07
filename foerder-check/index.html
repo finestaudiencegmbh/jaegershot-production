@@ -527,7 +527,7 @@ function pots(){
     if(st.kreis !== "ASS") add({name: p ? p.name : "Regionalbudget eurer Region", est: !p, pct:80, cap:10000,
       what:"Geld aus eurer Region für kleine Projekte, die das Leben vor Ort besser machen. Ein Video über euren Verein passt gut dazu.",
       f: p && p.frist ? {date:p.frist} : {text: p ? "Der Aufruf für 2027 kommt bald. Wir fragen für euch nach." : "Meist im Januar. Wir finden heraus, welche Region für euch zuständig ist."},
-      tip:"Erst den Antrag stellen und die Zusage abwarten. Schon ein unterschriebener Auftrag vorher kann die Förderung kosten." + (p && p.kontakt ? ` Ansprechpartner: ${p.kontakt}.` : "")});
+      tip:"Erst den Antrag stellen und die Zusage abwarten. Schon ein unterschriebener Auftrag vorher kann die Förderung kosten. Gedreht wird nach der Zusage, meist zwischen April und September: Bis 1. Oktober muss alles bezahlt und abgerechnet sein." + (p && p.kontakt ? ` Ansprechpartner: ${p.kontakt}.` : "")});
     if(gn && (has("nachwuchs") || has("image")))
       add({name:"Zukunftsstiftung Ehrenamt Bayern", range:[1000,15000],
         what:"Eine Stiftung des Freistaats, die jedes Jahr Ehrenamtsprojekte zu einem bestimmten Thema fördert.",
