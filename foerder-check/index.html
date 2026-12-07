@@ -261,6 +261,9 @@ input[type=text],input[type=email],input[type=tel],select{min-height:50px;paddin
 .boxlegend b{white-space:nowrap}
 .alarm{margin:22px 0 0;padding:14px 16px;border-radius:12px;border:1.5px solid var(--warn);color:var(--ink)}
 .alarm b{color:var(--warn)}
+.brief{margin:0 0 18px;padding:14px 16px;border-radius:12px;background:var(--panel);border:1.5px solid var(--line);display:grid;gap:4px}
+.brief b{font-size:17px}
+.brief button{background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
 .how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:26px 0 6px;padding:0;list-style:none;counter-reset:h}
 .how li{background:var(--panel);border-radius:12px;padding:14px;font-size:15px;counter-increment:h}
 .how li::before{content:counter(h);display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--bg);font-weight:800;font-size:14px;margin-bottom:6px}
@@ -504,6 +507,8 @@ const STEPS = [
 const st = {step:0, land:"", ort:"", ortFrei:"", kreis:"", typ:"", ziel:[], gem:""};
 try{ const s = JSON.parse(localStorage.getItem("zh-check4")||"null"); if(s) Object.assign(st, s); }catch(e){}
 const save = () => { try{ localStorage.setItem("zh-check4", JSON.stringify(st)); }catch(e){} };
+/* Briefcode aus dem QR-Code im Anschreiben (z. B. ?c=B001): füllt Ort, Kreis und Vereinsart vor */
+const BRIEF = (() => { try{ const c = new URLSearchParams(location.search).get("c"); return c && /^B\d{3,4}$/i.test(c) ? c.toUpperCase() : ""; }catch(e){ return ""; } })();
 
 function frist(f){
   if(f.date){ const days = Math.round((d(f.date)-today)/864e5);
@@ -656,7 +661,8 @@ function stepView(){
     extra += `<div class="field"><label for="ortFrei">${KREISE[st.land] ? "Wo genau?" : "In welchem Ort oder Landkreis?"} (freiwillig)</label><input type="text" id="ortFrei" autocomplete="address-level2" value="${esc(st.ortFrei)}" placeholder="${st.land === "HE" ? "z. B. Gelnhausen" : st.land === "BY" ? "z. B. Lohr am Main" : "z. B. Ort oder Landkreis"}"><p class="hint">Ort oder Landkreis. Damit finden wir euer Regionalbudget und die Töpfe vor Ort.</p></div>`;
   const needNext = s.multi || (s.key === "land" && !!st.land);
   const first = st.step === 0;
-  return `${first ? `<div class="intro"><h1>Findet die passende Förderung für euer eigenes Video</h1><p>Vier kurze Fragen, dann seht ihr, welche Fördertöpfe euer Vereinsvideo mitbezahlen, wie viel sie übernehmen und bis wann ihr den Antrag stellen müsst. Kostenlos und unverbindlich.</p><div class="help mini"><i>✓</i><b>Den Antrag machen wir mit euch, kostenlos.</b><span>Ihr zahlt nur euer Video. Den Papierkram übernehmen wir.</span></div></div>` : ""}
+  const brief = st.verein && st.code && !first ? `<div class="brief"><b>Willkommen, ${esc(st.verein)}!</b><span>Ort und Vereinsart haben wir schon für euch eingetragen. Ihr beantwortet nur noch ${st.step === 2 ? "zwei Fragen" : "eine Frage"}. <button type="button" id="aendern">Angaben ändern</button></span></div>` : "";
+  return `${brief}${first ? `<div class="intro"><h1>Findet die passende Förderung für euer eigenes Video</h1><p>Vier kurze Fragen, dann seht ihr, welche Fördertöpfe euer Vereinsvideo mitbezahlen, wie viel sie übernehmen und bis wann ihr den Antrag stellen müsst. Kostenlos und unverbindlich.</p><div class="help mini"><i>✓</i><b>Den Antrag machen wir mit euch, kostenlos.</b><span>Ihr zahlt nur euer Video. Den Papierkram übernehmen wir.</span></div></div>` : ""}
   <div class="prog">${STEPS.map((_,i) => `<i class="${i <= st.step ? "on" : ""}"></i>`).join("")}<i></i></div>
   <p class="stepno">Frage ${st.step+1} von ${STEPS.length}</p>
   <section class="step${ANIM ? " anim" : ""}">${first ? `<h2 class="qh">${esc(s.title)}</h2>` : `<h1>${esc(s.title)}</h1>`}<p class="lede">${esc(s.lede)}</p>
@@ -729,6 +735,7 @@ function render(focus){
   const done = st.step >= STEPS.length;
   $("app").innerHTML = done ? resultView() : stepView();
   $("cta").hidden = !done;
+  if(done && !$("lVerein").value && st.verein) $("lVerein").value = st.verein;
   if(done && !$("lOrt").value){ const o = st.ortFrei || (st.ort && st.ort !== "andere" ? st.ort : ""); if(o) $("lOrt").value = o; }
   save();
   bind();
@@ -756,6 +763,7 @@ function bind(){
   const next = $("next"); if(next) next.addEventListener("click", () => go(st.step + 1));
   const back = $("back"); if(back) back.addEventListener("click", () => go(st.step - 1));
   const re = $("restart"); if(re) re.addEventListener("click", () => go(0));
+  const ae = $("aendern"); if(ae) ae.addEventListener("click", () => go(0));
 }
 
 let art = "mail", zeit = "abends";
@@ -800,7 +808,7 @@ $("lead").addEventListener("submit", async e => {
   if(!ENDPOINT){ msg.textContent = `Prototyp: ${art === "call" ? "Der Rückrufwunsch" : "Die Anfrage"} wird noch nicht verschickt. Auf jaeger-shot.de geht ${art === "call" ? "er" : "sie"} direkt an das Vertriebsteam.`; return; }
   const ZIEL = {nachwuchs:"Neue Mitglieder gewinnen", image:"Verein und Ort zeigen", jubi:"Jubiläum", tradition:"Brauchtum bewahren", kinder:"Kinder drehen mit", inklusion:"Barrierefrei", spenden:"Spenden sammeln"};
   const flat = {
-    _subject: (art === "call" ? "Rückrufwunsch Förder-Check: " : "Anfrage Förder-Check: ") + (data.verein || data.name),
+    _subject: (art === "call" ? "Rückrufwunsch Förder-Check: " : "Anfrage Förder-Check: ") + (data.verein || data.name) + (st.code ? " (Brief " + st.code + ")" : ""),
     _template: "table", _captcha: "false", _cc: LEAD_CC,
     "Art": art === "call" ? "Rückruf (" + zeit + ")" : "E-Mail",
     "Verein": data.verein, "Ansprechpartner": data.name, "E-Mail": data.mail, "Telefon": data.tel,
@@ -808,7 +816,7 @@ $("lead").addEventListener("submit", async e => {
     "Bundesland": st.land, "Kreis": st.kreis, "Gemeinde": st.ort === "andere" ? "" : st.ort, "Ort (frei)": st.ortFrei,
     "Vereinsart": st.typ, "Ziele": st.ziel.map(z => ZIEL[z] || z).join(", "), "Gemeinnützig": st.gem,
     "Passende Töpfe": pots().map(p => p.name + (p.pct ? " (" + p.pct + " %" + (p.cap ? ", max. " + eur(p.cap) : "") + ")" : p.fix ? " (" + eur(p.fix) + ")" : p.upto ? " (bis " + eur(p.upto) + ")" : "")).join("; "),
-    "Anmerkung": data.anmerkung, "Einwilligung": "ja"
+    "Anmerkung": data.anmerkung, "Briefcode": st.code || "", "Einwilligung": "ja"
   };
   try{
     const post = (url, body) => Promise.race([
@@ -838,7 +846,16 @@ $("lead").addEventListener("submit", async e => {
   }
 });
 
-render();
+if(BRIEF){
+  st.code = BRIEF;
+  const warte = new Promise(ok => setTimeout(() => ok({}), 5000));
+  Promise.race([fetch("/foerder-check/briefe.json", {cache:"no-cache"}).then(r => r.ok ? r.json() : {}), warte]).catch(() => ({})).then(m => {
+    const b = m && m[BRIEF];
+    if(b && b.k) Object.assign(st, {land:"BY", _land:"BY", kreis:b.k, ort:b.o, ortFrei:"", typ:b.t, verein:b.v, ziel:[], gem:"", step:2});
+    try{ history.replaceState(null, "", location.pathname + location.hash); }catch(e){}
+    render();
+  });
+} else render();
 }
 </script>
 </body>
